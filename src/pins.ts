@@ -52,7 +52,9 @@ export function parseExpiry(raw: string, now = new Date()): { text: string; expi
   const unit = UNIT_MS[match[2]!];
   if (!Number.isInteger(amount) || amount <= 0 || !unit) return { text: normalizeText(raw) };
   const rest = String(raw).replace(EXPIRY_TOKEN, ' ');
-  return { text: normalizeText(rest), expiresAt: new Date(now.getTime() + amount * unit).toISOString() };
+  const expires = new Date(now.getTime() + amount * unit);
+  if (!Number.isFinite(expires.getTime())) return { text: normalizeText(raw) };
+  return { text: normalizeText(rest), expiresAt: expires.toISOString() };
 }
 
 /** Full /pin input: expiry token first, then tags. */

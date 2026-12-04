@@ -121,6 +121,11 @@ test('parseExpiry reads ~7d/~12h/~2w and leaves plain text (and #tags) alone', (
   assert.equal(parseExpiry('~0d 空数量也是正文', now).text, '~0d 空数量也是正文');
 });
 
+test('an expiry beyond the Date range stays as note text instead of throwing', () => {
+  const raw = 'keep this ~999999999999999999999999999999999999w';
+  assert.deepEqual(parseExpiry(raw, new Date('2026-10-05T09:00:00.000Z')), { text: raw });
+});
+
 test('parsePinInput composes expiry + tags in one pass', () => {
   const now = new Date('2026-10-05T09:00:00.000Z');
   const parsed = parsePinInput('每天站会 #流程 ~7d', now);
