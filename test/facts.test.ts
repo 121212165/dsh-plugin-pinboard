@@ -175,11 +175,16 @@ test('fact_search finds by tag and outranks text hits', async () => {
   assert.ok(nothing.includes('没有匹配项'), nothing);
 });
 
-test('removePin clears a fact regardless of kind, and parse rejects a bogus kind', async () => {
+test('/unpin never deletes a fact; /facts rm is kind-guarded and parse rejects a bogus kind', async () => {
   const harness = await mounted();
   harness.command('facts').handler({ rawInput: 'save 待删除的事实 #tmp' });
   const listed = harness.command('facts').handler({ rawInput: 'list' });
   const id = /\[#(\d+)\]/.exec(listed.text)![1];
-  assert.ok(harness.command('unpin').handler({ rawInput: id! }).kind === 'success', 'unpin can clean up a fact too');
+  const wrong = harness.command('unpin').handler({ rawInput: id! });
+  assert.equal(wrong.kind, 'error');
+  assert.ok(wrong.text.includes('/facts rm'), wrong.text);
+  assert.ok(harness.command('facts').handler({ rawInput: 'list' }).text.includes('待删除的事实'), 'the fact survives a stray /unpin');
+  const removed = harness.command('facts').handler({ rawInput: `rm #${id}` });
+  assert.equal(removed.kind, 'success', removed.text);
   assert.ok(harness.command('facts').handler({ rawInput: 'list' }).text.includes('空的'));
 });
