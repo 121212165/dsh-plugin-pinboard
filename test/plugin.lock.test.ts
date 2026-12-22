@@ -1,6 +1,6 @@
 /** Store-level lock semantics: 8 real child processes each keep their pin,
- * a stale lock is taken over, a fresh foreign lock degrades to an unlocked
- * save without deleting it. @module test/plugin.lock */
+ * a stale lock is taken over, a fresh foreign lock fails the write loudly and
+ * is left alone (no silent unlocked fallback). @module test/plugin.lock */
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -69,7 +69,7 @@ test('a stale lock is taken over', (t) => {
   assert.ok(!existsSync(lockPath), 'stale lock must not survive');
 });
 
-test('a fresh foreign lock degrades after the deadline and is left alone', (t) => {
+test('a fresh foreign lock fails the write after the deadline and is left alone', (t) => {
   const start = Date.parse('2026-11-06T00:00:00.000Z');
   let now = start;
   t.mock.method(Date, 'now', () => now);
@@ -79,15 +79,36 @@ test('a fresh foreign lock degrades after the deadline and is left alone', (t) =
   writeFileSync(lockPath, 'held by a live process');
   utimesSync(lockPath, new Date(start), new Date(start));
   try {
-    let warned = '';
-    store.warn = (message) => { warned = message; };
-    store.mutate(writeThrough('降级直写的便签'));
+    assert.throws(() => store.mutate(writeThrough('不该写进去的便签')), /store is locked/);
     assert.equal(now - start, LOCK_TIMEOUT_MS, 'must wait out the deadline');
     assert.equal(wait.mock.callCount(), LOCK_TIMEOUT_MS / 10);
-    assert.match(warned, /lock busy/);
-    assert.ok(store.load().some((pin) => pin.text === '降级直写的便签'));
-    assert.ok(existsSync(lockPath), 'degraded save must not delete a foreign lock');
+    assert.equal(store.load().length, 0, 'nothing was saved without the lock');
+    assert.ok(existsSync(lockPath), 'a failed write must not delete a foreign lock');
   } finally {
     rmSync(lockPath, { force: true });
   }
+});
+
+test('deleted ids are never recycled: the high-water sidecar survives a restart', () => {
+  const store = newStore();
+  store.mutate((items) => {
+    const result = addPin(items, '第一条', 'user', undefined, { floor: store.highWater() });
+    if (result.kind === 'added') store.raiseHighWater(Number.parseInt(result.pin.id, 10));
+    return result.kind === 'added' ? result.items : items;
+  });
+  store.mutate((items) => items.filter((item) => item.id !== '1')); // delete #1
+  assert.equal(store.load().length, 0);
+  assert.equal(store.highWater(), 1);
+  let allocated = '';
+  store.mutate((items) => {
+    const result = addPin(items, '删除之后的新便签', 'user', undefined, { floor: store.highWater() });
+    if (result.kind === 'added') {
+      allocated = result.pin.id;
+      store.raiseHighWater(Number.parseInt(result.pin.id, 10));
+      return result.items;
+    }
+    return items;
+  });
+  assert.equal(allocated, '2', 'id 1 is not reused after deletion');
+  assert.equal(store.highWater(), 2);
 });
