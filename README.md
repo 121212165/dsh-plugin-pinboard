@@ -11,6 +11,10 @@ DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `
 
 同系列：[prompt-vault](https://github.com/121212165/dsh-plugin-prompt-vault)（提示词弹药库，手动发送）· [session-insights](https://github.com/121212165/dsh-plugin-session-insights)。与 [fact-vault](https://github.com/121212165/dsh-plugin-fact-vault) 的关系（v0.2 起）：**它的表面已并到这里**——同一套动词、同一套 `#标签` 语法、同一套打分（标签 3 分 / 正文 1 分），只是存进同一个 `pins.jsonl`。分工本来就靠消费方式：便签"每次都直接告诉模型"，事实"模型自己去查"。审计指出 fact-vault 的病是"存了没有消费端"，所以这里把事实条目明确排除在注入预算之外，靠 `/facts find` 与 `fact_search` 取用；搬家用 `/facts import`（只读源文件）。
 
+## 边界说明
+
+便签的持久化和系统提示注入是插件可以验证的范围；注入会影响上下文，但**不能保证模型一定遵循便签**。`/pins` 中的 `●/○` 只表示是否进入当前注入预算，不表示模型是否执行。便签默认对同一 `DSH_HOME` 下的所有会话生效；标签只是分类/检索元数据，不改变作用域。
+
 ## 用法
 
 - **`/pin <一句话> [#标签…]`**：置顶一条便签（多余空白压成单行；重复内容不重复入库）。标签是元数据，**不进注入正文**，只用于列表与检索。
