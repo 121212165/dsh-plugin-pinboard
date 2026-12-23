@@ -3,7 +3,7 @@
 > 🧩 **dsh 插件家族**（22 件）：总目录 **[dsh-plugin-family](https://github.com/121212165/dsh-plugin-family)** ｜ 明星插件：**[ide-hub](https://github.com/121212165/dsh-plugin-ide-hub)** 跨 IDE 统一管理 · **[task-forge](https://github.com/121212165/dsh-plugin-task-forge)** 跨窗口无损交接 · **[quota](https://github.com/121212165/dsh-plugin-quota)** 实时用量仪表
 
 
-**EN** · Cross-session pinboard: `/pin` stores a note, and pinned notes ride into every session's system prompt inside a hard budget (`limit` × `maxChars`, section order 700 so tool sections start after 1000); `pin_add` lets the model pin on its own. Since v0.2 it also carries fact-vault's searchable library (`/facts`, `fact_search`) — stored in the same file, tagged, and deliberately never injected. · 22 `node --test` green · two real headless sessions proved a pin written in session A shows up in session B's prompt log · a bad config (`limit: -1`) fails at boot naming `pinboard` instead of dragging the harness down.
+**EN** · Cross-session pinboard: `/pin` stores a note, and pinned notes ride into every session's system prompt inside a hard budget (`limit` × `maxChars`, section order 700 so tool sections start after 1000); `pin_add` lets the model pin on its own. Since v0.2 it also carries fact-vault's searchable library (`/facts`, `fact_search`) — stored in the same file, tagged, and deliberately never injected. · 50 `node --test` green · `npm run check` passing · **mount, commands, tools and cross-session injection verified** in `@deepseek-ai/dsh@0.2.2-rc.1` (isolated profile): session A's `/pin` reached session B's system prompt while a saved fact did not · a bad config (`limit: -1`) fails at boot naming `pinboard` instead of dragging the harness down.
 
 DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `/pin` 一次，这条便签就会注入**之后每一个会话**的系统提示——不用重复交代，不用改 agent 配置文件。
 
@@ -17,10 +17,10 @@ DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `
 
 ## 用法
 
-- **`/pin <一句话> [#标签…]`**：置顶一条便签（多余空白压成单行；重复内容不重复入库）。标签是元数据，**不进注入正文**，只用于列表与检索。
-- **`/facts save|find|list|rm|import`**：事实库（存下来供检索，**不注入**）。`save 事实 #标签` / `find 关键词` / `rm <id>`；`import [--from <路径>]` 一次性搬 `~/.dsh/fact-vault/facts.jsonl`——**只读源文件**，重复跳过、坏行计数，源文件字节不动。
-- **`/unpin <id>`**：取消置顶（`#` 前缀可带可不带）。
-- **`/pins`**：列出全部便签，`●` 表示真的会注入、`○` 表示因超出条数/字符上限被挤出去了。
+- **`/pin <一句话> [#标签…] [~7d]`**：置顶一条便签（多余空白压成单行；重复内容不重复入库并合并新标签）。`~7d / ~12h / ~2w / ~30m / ~90s` 设过期，过期自动停止注入；标签是元数据，**不进注入正文**，只用于列表与检索。`##标签` 会归一为 `#标签`。
+- **`/facts save|find|list|rm|import`**：事实库（存下来供检索，**不注入**）。`save 事实 #标签` / `find 关键词` / `rm <id>`；`import [--from <路径>]` 一次性搬 `~/.dsh/fact-vault/facts.jsonl`——**只读源文件**，重复跳过、坏行计数，源文件字节不动。`--from` 后缺路径会报用法错误，不会偷偷导入默认文件；带空格的路径可用引号包裹。
+- **`/unpin <id>`**：取消置顶（`#` 前缀可带可不带）；同 id 的事实条目不会被误删。
+- **`/pins`**：列出全部便签，`●` 表示真的会注入、`○` 表示因超出条数/字符上限被挤出去了；`/pins clean` 一键清理已过期便签。
 - **`pin_add` 工具**：模型自己置顶——只在用户明确说"记住/以后都"时调用，返回值会告知是否进入了注入预算。
 
 - **`fact_search` 工具**：模型自查事实库（标签命中 3 分、正文命中 1 分）。回答"我们之前定过/查过 X 吗"之前先调它，而不是凭记忆答——这条消费端正是 fact-vault 缺的。
@@ -31,7 +31,9 @@ DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `
 |---|---|---|
 | `enabled` | `true` | |
 | `dataPath` | `~/.dsh/pinboard/pins.jsonl` | 便签与事实共用的单文件库 |
-| `limit` / `maxChars` | `12` / `1200` | **注入预算**：只算便签，事实永远不占额度 |
+| `limit` / `maxChars` | `12` / `1200` | **注入预算**：只算便签，事实永远不占额度；`maxChars` 含段落标题+说明+便签行 |
+| `maxSinglePinChars` | `0` | 单条便签行字符上限（`0` = 不限）；超长单条截断后仍会尝试容纳后续便签 |
+| `nudge` | `false` | 库里有事实条目时，在段落末尾附加一句“先调用 `fact_search` 查事实库”的提醒 |
 | `order` | `700` | 注入段在系统提示里的位置 |
 | `factLimit` | `10` | `/facts find` 与 `fact_search` 最多打印几条命中 |
 | `factsPath` | `~/.dsh/fact-vault/facts.jsonl` | `/facts import` 的默认源文件 |
@@ -49,10 +51,12 @@ DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `
 | `enabled` | `true` | 关掉则完全不注册命令与段落 |
 | `dataPath` | `~/.dsh/pinboard/pins.jsonl` | 便签文件 |
 | `limit` | `12` | 最多注入几条 |
-| `maxChars` | `1200` | 注入行的总字符上限（不含段落标题） |
+| `maxChars` | `1200` | 注入段整段（标题+说明+便签行）的字符上限 |
+| `maxSinglePinChars` | `0` | 单条便签行上限（`0` = 不限） |
 | `order` | `700` | 系统提示段落顺序（官方工具段落从 1000 起，700 在策略段之后、工具段之前） |
+| `nudge` | `false` | 有事实时追加 `fact_search` 提醒 |
 
-选择规则：按 `at` 倒序（最新优先），逐条累加字符，装不下就停。**唯一一条超长时截断而不是丢弃**（末尾加 `…`），保证最新一条一定到达。
+选择规则：按 `at` 倒序（最新优先；同一时间戳按 id 倒序稳定比较），逐条累加字符，装不下就停。**唯一一条超长时截断而不是丢弃**（末尾加 `…`），保证最新一条一定到达。
 
 注入段落形态：
 
@@ -65,7 +69,7 @@ DeepSeek Harness (dsh) 插件：**跨会话置顶便签**。在任何会话里 `
 
 ## 安装
 
-三步，实测于 `@deepseek-ai/dsh@0.1.7-alpha.1`（需 `pnpm` 在 PATH 上）：
+三步，实测于 `@deepseek-ai/dsh@0.2.2-rc.1`（需 `pnpm` 在 PATH 上）：
 
 ```sh
 # ① 装进 profile：dsh plugin 把参数原样转发给 pnpm，git 包会自动跑 prepare 构建 lib/
@@ -82,10 +86,11 @@ dsh plugin --profile web add github:121212165/dsh-plugin-pinboard
 自检挂载：`dsh --profile web --dump-config | grep dsh-plugin-pinboard`，应看到该条目。
 ## 验证状态
 
-- 22 个 `node --test` 全绿：纯函数（标签切分与去重、事实不占注入预算、检索打分与排序、导入的三类计数与时间戳保留、增删/去重/容错解析/预算裁剪/截断/列表标注）+ 装配层（真实 `apply()` 挂 mock ctx、真临时目录驱动 `/pin` `/unpin` `/pins` `/facts` 全部动词与 `pin_add` `fact_search` 两个工具、坏动词坏参数拒绝、导入两次不翻倍、`--from` 覆盖配置路径、源文件字节不变）。
-- 本机 live 验证：两个真实 headless 会话——A 会话由模型调用 `pin_add` 写入便签，B 会话的 `session.v4.jsonl.zstd` 里**系统提示确实包含该段落**（跨会话注入成立）。
-- 非法配置探针：`limit: -1` 时启动失败并点名 `pinboard (dsh-plugin-pinboard): ValidationError`，不会拖垮 harness。
-- 未验证：`/pin` 在 web UI 命令面板里的手动输入体验（headless 无输入通道，验证走的是命令 handler 直接调用）。
+- 50 条 `node --test` 全绿（42 条原有 + 8 条 Round 3 回归），`npm run check`（typecheck + test + build）通过。
+- **装配层（plugin.ts）测试**：`test/harness.ts` 用脚本化 mock ctx（commands/agents 捕获 + 假会话 followup 录制）驱动真实 `apply()`，数据落在临时目录，不触碰真实 `~/.dsh`。
+- **挂载、命令、工具与跨会话注入实跑已验证**（`@deepseek-ai/dsh@0.2.2-rc.1` 隔离 profile，2026-12-23）：多会话 smoke 中 A 会话 `/pin 跨会话便签 #测试` + `/facts save 跨会话事实 #测试`，B 会话独立发起真实模型回合，其记录的系统提示（786 字符）包含 `## 置顶便签（pinboard）`、`- 跨会话便签` 与 `nudge` 提醒，**不含** `跨会话事实`；B 会话 `/pins` 看到便签、`/facts find #测试` 命中事实；ledger 1 `http_ok` / 1 attempt（smoke 独立，不计入 100+100）。
+- **100 次基线 + 100 次玩法 A**：`runner/run-pinboard-100.mjs` 与 `runner/run-pinboard-playA.mjs` 在隔离 profile 跑完 10 批 × 5 prompt（每 prompt 强制 1 次真实 `pin_add`/`fact_search` 工具调用，工具回合+最终回答共 2 次模型 HTTP）及每批 `/pins`、`/facts find`（玩法 A 另有 `/unpin` 实时校验），真实调用数与断言见 `findings/pinboard-100-report.md`。
+- **健壮性与回归修复**：`expandHome` 只展开 `~`、`~/...`、`~\...`，`~foo` 不再拼进家目录；`dataPath` 为目录或父路径被普通文件占用时，命令与工具统一返回可读中文错误（`dataPath 不是文件` / `dataPath 路径被文件占用`），不再裸抛 `EISDIR`/`EEXIST` 或把占用误报成空库；`parseLine` 拒绝空 `id`/空 `text`、把多行正文压成单行、校验 `tags`/`expiresAt` 类型，坏行保留并计数；重复 id 的删除与标签合并按条目身份作用域，不再误伤同 id 的另一类条目；`##标签` 归一后 `fact_search` 可命中；`/facts import --from` 缺路径/`--from=` 报用法错，不再回退导入默认文件，支持引号包裹的含空格路径；Windows 只读目标导致 rename 失败时清理临时文件并释放锁；同一时间戳的排序在 `findFacts` 与 `/facts list` 均按 id 倒序稳定。
 
 ## 测试
 
@@ -93,6 +98,6 @@ dsh plugin --profile web add github:121212165/dsh-plugin-pinboard
 npm run check   # typecheck + node --test + tsc build
 ```
 
-22 个测试：纯函数 + 装配层，见上「验证状态」。装配层 harness 从 dsh-plugin-task-forge 复制，本仓是家族里第二个用它跑出全套覆盖的。
+50 个测试（42 原有 + 8 回归）：纯函数 + 装配层，见上「验证状态」。装配层 harness 从 dsh-plugin-task-forge 复制，本仓是家族里第二个用它跑出全套覆盖的。
 
 > 装配层测试 harness 借鉴 dsh-auto-review（222★，PerryLink）的 mountHarness 方法论，node:test 版实现来自 [dsh-plugin-task-forge](https://github.com/121212165/dsh-plugin-task-forge)（本家族首个装配层覆盖的插件）。

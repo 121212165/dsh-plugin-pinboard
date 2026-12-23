@@ -60,6 +60,8 @@ export declare class PinStore {
     warn?: (message: string) => void;
     constructor(dataPath: string | undefined);
     load(): Pin[];
+    /** Number of raw lines `parseLine` rejected (used by `/pins`). */
+    skippedCount(): number;
     save(items: Pin[]): void;
     /** ids must never be recycled after a delete, or a user's remembered `#3`
      * silently points at a different note. The high-water mark lives in a sidecar
